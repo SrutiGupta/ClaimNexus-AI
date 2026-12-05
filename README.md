@@ -66,9 +66,8 @@ FastAPI REST APIs (port 8001)
 
 ## Project Setup & Quickstart (Local Mode — No Cloud Keys Required)
 
-### 1. Clone & Configure Python Environment
+### 1. Clone & Setup Python Environment (Windows PowerShell)
 
-**Windows (PowerShell):**
 ```powershell
 git clone https://github.com/SrutiGupta/ClaimNexus-AI.git
 cd ClaimNexus-AI
@@ -77,18 +76,9 @@ py -3.11 -m venv .venv
 Copy-Item .env.example .env
 ```
 
-**macOS / Linux:**
-```bash
-git clone https://github.com/SrutiGupta/ClaimNexus-AI.git
-cd ClaimNexus-AI
-python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-cp .env.example .env
-```
-
 ### 2. Configure `.env`
 
-For local SQLite mode (zero external dependencies):
+For local SQLite mode (no external database needed):
 ```dotenv
 DATABASE_URL=sqlite:///./local_claimnexus.db
 ENV=local
@@ -99,40 +89,26 @@ For PostgreSQL (via Docker Compose):
 DATABASE_URL=postgresql+psycopg://claims_app:claims_app_pw@localhost:5434/insurance_claims
 ```
 
-*(Optional)* Add `OPENAI_API_KEY` or `AZURE_OPENAI_*` variables in `.env` to enable live LLM RAG responses in the AI Investigator and multi-agent pipeline. If omitted, the platform runs in deterministic local evidence mode.
+*(Optional)* Add `OPENAI_API_KEY` or `AZURE_OPENAI_*` variables in `.env` to enable live LLM responses. Without them, the app runs in local evidence mode.
 
-### 3. Run ETL & Train ML Model
+### 3. Load Data (ETL) & Train Fraud-Risk Model
 
-**Windows (PowerShell):**
 ```powershell
 $env:DATABASE_URL="sqlite:///./local_claimnexus.db"
 .\.venv\Scripts\python.exe -m scripts.run_etl --csv data/sample/claims_sample.csv
 .\.venv\Scripts\python.exe -m scripts.train_model --data data/sample/claims_sample.csv
 ```
 
-**macOS / Linux:**
-```bash
-export DATABASE_URL="sqlite:///./local_claimnexus.db"
-.venv/bin/python -m scripts.run_etl --csv data/sample/claims_sample.csv
-.venv/bin/python -m scripts.train_model --data data/sample/claims_sample.csv
-```
-
 ### 4. Start Backend & Frontend
 
-**Terminal 1 — FastAPI Backend (Windows PowerShell):**
+**Terminal 1 — Backend API (port 8001):**
 ```powershell
 $env:DATABASE_URL="sqlite:///./local_claimnexus.db"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
 ```
 
-**Terminal 1 — FastAPI Backend (macOS / Linux):**
-```bash
-export DATABASE_URL="sqlite:///./local_claimnexus.db"
-.venv/bin/python -m uvicorn app.main:app --reload --port 8001
-```
-
-**Terminal 2 — React BI Dashboard (Windows / macOS / Linux):**
-```bash
+**Terminal 2 — BI Dashboard Frontend (port 5173):**
+```powershell
 cd frontend
 npm install
 npm run dev
