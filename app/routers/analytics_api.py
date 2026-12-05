@@ -1,5 +1,8 @@
 ﻿from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -17,9 +20,15 @@ def _rows(db: Session, sql: str, params=None):
     return [dict(r._mapping) for r in res.fetchall()]
 
 
+_INITIALIZED_URLS: set[str] = set()
+
+
 def _ensure(db: Session):
-    ensure_schemas_and_tables(db)
-    create_analytics_views(db)
+    url = str(db.bind.url) if db.bind else "default"
+    if url not in _INITIALIZED_URLS:
+        ensure_schemas_and_tables(db)
+        create_analytics_views(db)
+        _INITIALIZED_URLS.add(url)
 
 
 def _fact_claims(db: Session):
@@ -160,6 +169,5 @@ def api_ml_status():
     meta = {}
     meta_path = Path("artifacts/fraud_risk_model_meta.json")
     if meta_path.exists():
-        import json
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     return {"model_trained": MODEL_PATH.exists(), "meta": meta}
