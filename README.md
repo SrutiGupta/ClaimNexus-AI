@@ -4,6 +4,22 @@
 
 ---
 
+## Dashboard & Analytics Preview
+
+### 1. Executive Overview & BI KPIs
+![ClaimNexus AI Overview Dashboard](docs/screenshots/overview.png)
+
+### 2. Warehouse SQL Analytics (Monthly Trends & Claim Amounts)
+![ClaimNexus AI Analytics Dashboard](docs/screenshots/analytics.png)
+
+### 3. Fraud-Risk Model Benchmarking & Feature Importance
+![ClaimNexus AI Risk Analysis](docs/screenshots/risk_analysis.png)
+
+### 4. NetworkX Entity-Link & Ring Detection Graph
+![ClaimNexus AI Claim Network](docs/screenshots/claim_network.png)
+
+---
+
 ## Key Capabilities
 
 - **Data Engineering & Dimensional Warehouse (`app/etl/claims_etl.py`, `scripts/run_etl.py`):**
