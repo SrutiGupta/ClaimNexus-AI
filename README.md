@@ -110,16 +110,29 @@ $env:DATABASE_URL="sqlite:///./local_claimnexus.db"
 .\.venv\Scripts\python.exe -m scripts.train_model --data data/sample/claims_sample.csv
 ```
 
+**macOS / Linux:**
+```bash
+export DATABASE_URL="sqlite:///./local_claimnexus.db"
+.venv/bin/python -m scripts.run_etl --csv data/sample/claims_sample.csv
+.venv/bin/python -m scripts.train_model --data data/sample/claims_sample.csv
+```
+
 ### 4. Start Backend & Frontend
 
-**Terminal 1 — FastAPI Backend:**
+**Terminal 1 — FastAPI Backend (Windows PowerShell):**
 ```powershell
 $env:DATABASE_URL="sqlite:///./local_claimnexus.db"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
 ```
 
-**Terminal 2 — React BI Dashboard:**
-```powershell
+**Terminal 1 — FastAPI Backend (macOS / Linux):**
+```bash
+export DATABASE_URL="sqlite:///./local_claimnexus.db"
+.venv/bin/python -m uvicorn app.main:app --reload --port 8001
+```
+
+**Terminal 2 — React BI Dashboard (Windows / macOS / Linux):**
+```bash
 cd frontend
 npm install
 npm run dev
