@@ -4,7 +4,10 @@ from fastapi.staticfiles import StaticFiles
 
 from app.routers import analytics_api, audit, claims, dashboard, decisions, ingestion, investigation
 
-app = FastAPI(title="Intelligent Insurance Claims Processing")
+app = FastAPI(
+    title="ClaimNexus AI — Insurance Claims Intelligence",
+    version="1.0.0",
+)
 
 app.add_middleware(
     CORSMiddleware,
