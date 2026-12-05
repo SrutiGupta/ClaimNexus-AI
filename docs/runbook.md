@@ -16,25 +16,8 @@ Configure `.env` with a `DATABASE_URL` for the Compose database on port 5434. Fo
 
 `.env` → `DATABASE_URL=postgresql+psycopg://claims_app:claims_app_pw@localhost:5434/insurance_claims`
 
-### Alternative: Homebrew PostgreSQL 14
-
-```bash
-scripts/local_postgres.sh start
-```
-
-This helper requires PostgreSQL 14 binaries at `/opt/homebrew/opt/postgresql@14/bin`. Use Docker
-Compose above if PostgreSQL 14 is not installed.
-
-After starting it for the first time, create the application database:
-
-```bash
-/opt/homebrew/opt/postgresql@14/bin/psql -h localhost -p 5434 -U claims_app -d postgres \
-  -c "ALTER USER claims_app WITH PASSWORD 'claims_app_pw';" \
-  -c "CREATE DATABASE insurance_claims OWNER claims_app;"
-```
-
-Set `DATABASE_URL` in `.env` to the port 5434 URL shown above, then continue with table creation and
-seeding below.
+For local development without Docker, you can also use SQLite:
+`.env` → `DATABASE_URL=sqlite:///./local_claimnexus.db`
 
 ## First-time setup
 
