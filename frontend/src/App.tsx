@@ -81,8 +81,8 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark">CS</div>
-          <div><h1>ClaimSure AI</h1><p>Claims Intelligence MVP</p></div>
+          <div className="brand-mark">CN</div>
+          <div><h1>ClaimNexus AI</h1><p>Claims Intelligence MVP</p></div>
         </div>
         <nav>
           {([
