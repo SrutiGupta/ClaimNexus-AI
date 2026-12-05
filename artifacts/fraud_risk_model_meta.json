@@ -1,0 +1,51 @@
+{
+  "label_type": "synthetic_proxy_label",
+  "label_note": "Labels are synthetic rule-based proxies for demo/training only; NOT real confirmed fraud outcomes.",
+  "selected_model": "logistic_regression",
+  "comparison": {
+    "logistic_regression": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "pr_auc": 1.0
+    },
+    "random_forest": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "pr_auc": 1.0
+    },
+    "xgboost": {
+      "precision": 0.75,
+      "recall": 1.0,
+      "f1": 0.8571428571428571,
+      "pr_auc": 1.0
+    }
+  },
+  "feature_columns": [
+    "amount",
+    "claim_type_code",
+    "claimant_claim_count",
+    "vehicle_claim_count",
+    "shop_claim_count",
+    "same_shop_repeat",
+    "same_vehicle_repeat",
+    "high_amount_flag"
+  ],
+  "feature_importance": {
+    "claimant_claim_count": 1.5506975442429578,
+    "high_amount_flag": 0.9160629654367789,
+    "amount": 0.8732392532095199,
+    "shop_claim_count": 0.31105565442018274,
+    "same_vehicle_repeat": 0.2344122682283266,
+    "vehicle_claim_count": 0.2188104198128121,
+    "claim_type_code": 0.21156768080384947,
+    "same_shop_repeat": 0.1095194396202336
+  },
+  "train_rows": 17,
+  "test_rows": 6,
+  "class_balance": {
+    "positive": 12,
+    "negative": 11
+  }
+}
