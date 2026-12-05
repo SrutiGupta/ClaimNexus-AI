@@ -2,11 +2,14 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+import threading
 from typing import Any
 
 import pandas as pd
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+
+_DDL_LOCK = threading.Lock()
 
 REQUIRED_COLUMNS = {
     "claim_id",
@@ -146,31 +149,32 @@ def _t(db: Session, name: str) -> str:
 
 
 def ensure_schemas_and_tables(db: Session) -> None:
-    if _is_pg(db):
-        db.execute(text("CREATE SCHEMA IF NOT EXISTS staging"))
-        db.execute(text("CREATE SCHEMA IF NOT EXISTS warehouse"))
-        db.execute(text("CREATE SCHEMA IF NOT EXISTS analytics"))
-    db.execute(text(f"""
-        CREATE TABLE IF NOT EXISTS {_t(db,'staging_claims')} (
-            claim_id TEXT, claim_number TEXT, policy_number TEXT, claimant_name TEXT, claimant_external_id TEXT,
-            claim_type TEXT, claim_date TEXT, incident_date TEXT, amount DOUBLE PRECISION, paid_amount DOUBLE PRECISION,
-            status TEXT, vehicle_id TEXT, repair_shop TEXT, description TEXT, source_file TEXT, loaded_at TEXT, dedupe_key TEXT
-        )"""))
-    db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_claimant')} (claimant_key TEXT PRIMARY KEY, claimant_external_id TEXT, claimant_name TEXT)"))
-    db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_policy')} (policy_key TEXT PRIMARY KEY, policy_number TEXT UNIQUE)"))
-    db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_date')} (date_key TEXT PRIMARY KEY, full_date TEXT, year INTEGER, month INTEGER, day INTEGER)"))
-    db.execute(text(f"""
-        CREATE TABLE IF NOT EXISTS {_t(db,'fact_claim')} (
-            claim_key TEXT PRIMARY KEY, claim_number TEXT UNIQUE, policy_key TEXT, claimant_key TEXT, claim_date_key TEXT,
-            incident_date TEXT, claim_type TEXT, status TEXT, amount DOUBLE PRECISION, paid_amount DOUBLE PRECISION,
-            vehicle_id TEXT, repair_shop TEXT, description TEXT, source_file TEXT, loaded_at TEXT
-        )"""))
-    db.execute(text(f"""
-        CREATE TABLE IF NOT EXISTS {_t(db,'etl_runs')} (
-            run_id TEXT PRIMARY KEY, source_file TEXT, started_at TEXT, finished_at TEXT, rows_read INTEGER, rows_valid INTEGER,
-            rows_invalid INTEGER, rows_duplicates INTEGER, rows_loaded INTEGER, rows_skipped_existing INTEGER, status TEXT, error_summary TEXT
-        )"""))
-    db.commit()
+    with _DDL_LOCK:
+        if _is_pg(db):
+            db.execute(text("CREATE SCHEMA IF NOT EXISTS staging"))
+            db.execute(text("CREATE SCHEMA IF NOT EXISTS warehouse"))
+            db.execute(text("CREATE SCHEMA IF NOT EXISTS analytics"))
+        db.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {_t(db,'staging_claims')} (
+                claim_id TEXT, claim_number TEXT, policy_number TEXT, claimant_name TEXT, claimant_external_id TEXT,
+                claim_type TEXT, claim_date TEXT, incident_date TEXT, amount DOUBLE PRECISION, paid_amount DOUBLE PRECISION,
+                status TEXT, vehicle_id TEXT, repair_shop TEXT, description TEXT, source_file TEXT, loaded_at TEXT, dedupe_key TEXT
+            )"""))
+        db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_claimant')} (claimant_key TEXT PRIMARY KEY, claimant_external_id TEXT, claimant_name TEXT)"))
+        db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_policy')} (policy_key TEXT PRIMARY KEY, policy_number TEXT UNIQUE)"))
+        db.execute(text(f"CREATE TABLE IF NOT EXISTS {_t(db,'dim_date')} (date_key TEXT PRIMARY KEY, full_date TEXT, year INTEGER, month INTEGER, day INTEGER)"))
+        db.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {_t(db,'fact_claim')} (
+                claim_key TEXT PRIMARY KEY, claim_number TEXT UNIQUE, policy_key TEXT, claimant_key TEXT, claim_date_key TEXT,
+                incident_date TEXT, claim_type TEXT, status TEXT, amount DOUBLE PRECISION, paid_amount DOUBLE PRECISION,
+                vehicle_id TEXT, repair_shop TEXT, description TEXT, source_file TEXT, loaded_at TEXT
+            )"""))
+        db.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {_t(db,'etl_runs')} (
+                run_id TEXT PRIMARY KEY, source_file TEXT, started_at TEXT, finished_at TEXT, rows_read INTEGER, rows_valid INTEGER,
+                rows_invalid INTEGER, rows_duplicates INTEGER, rows_loaded INTEGER, rows_skipped_existing INTEGER, status TEXT, error_summary TEXT
+            )"""))
+        db.commit()
 
 
 def _upsert_dim_date(db: Session, date_str: str | None) -> str | None:
@@ -242,26 +246,27 @@ def _table_exists(db: Session, name: str) -> bool:
 
 
 def create_analytics_views(db: Session) -> None:
-    view_prefix = "analytics." if _is_pg(db) else "analytics_"
-    fact = _t(db, "fact_claim")
-    for v in ["monthly_claims", "claim_status", "claim_amounts", "risk_distribution"]:
-        db.execute(text(f"DROP VIEW IF EXISTS {view_prefix}{v}"))
-    db.execute(text(f"""CREATE VIEW {view_prefix}monthly_claims AS
-        SELECT substr(claim_date_key,1,6) AS month, COUNT(*) AS claim_count, SUM(amount) AS total_amount
-        FROM {fact} WHERE claim_date_key IS NOT NULL GROUP BY substr(claim_date_key,1,6) ORDER BY month"""))
-    db.execute(text(f"""CREATE VIEW {view_prefix}claim_status AS
-        SELECT status, COUNT(*) AS claim_count, SUM(amount) AS total_amount FROM {fact} GROUP BY status"""))
-    db.execute(text(f"""CREATE VIEW {view_prefix}claim_amounts AS
-        SELECT claim_type, COUNT(*) AS claim_count, AVG(amount) AS avg_amount, MIN(amount) AS min_amount, MAX(amount) AS max_amount, SUM(amount) AS total_amount
-        FROM {fact} GROUP BY claim_type"""))
-    if _table_exists(db, "ml_risk_scores"):
-        risk = _t(db, "ml_risk_scores")
-        db.execute(text(f"""CREATE VIEW {view_prefix}risk_distribution AS
-            SELECT CASE WHEN risk_score >= 0.75 THEN 'high' WHEN risk_score >= 0.40 THEN 'medium' ELSE 'low' END AS risk_band,
-                   COUNT(*) AS claim_count FROM {risk} GROUP BY 1"""))
-    else:
-        db.execute(text(f"CREATE VIEW {view_prefix}risk_distribution AS SELECT 'low' AS risk_band, 0 AS claim_count WHERE 1=0"))
-    db.commit()
+    with _DDL_LOCK:
+        view_prefix = "analytics." if _is_pg(db) else "analytics_"
+        fact = _t(db, "fact_claim")
+        for v in ["monthly_claims", "claim_status", "claim_amounts", "risk_distribution"]:
+            db.execute(text(f"DROP VIEW IF EXISTS {view_prefix}{v}"))
+        db.execute(text(f"""CREATE VIEW {view_prefix}monthly_claims AS
+            SELECT substr(claim_date_key,1,6) AS month, COUNT(*) AS claim_count, SUM(amount) AS total_amount
+            FROM {fact} WHERE claim_date_key IS NOT NULL GROUP BY substr(claim_date_key,1,6) ORDER BY month"""))
+        db.execute(text(f"""CREATE VIEW {view_prefix}claim_status AS
+            SELECT status, COUNT(*) AS claim_count, SUM(amount) AS total_amount FROM {fact} GROUP BY status"""))
+        db.execute(text(f"""CREATE VIEW {view_prefix}claim_amounts AS
+            SELECT claim_type, COUNT(*) AS claim_count, AVG(amount) AS avg_amount, MIN(amount) AS min_amount, MAX(amount) AS max_amount, SUM(amount) AS total_amount
+            FROM {fact} GROUP BY claim_type"""))
+        if _table_exists(db, "ml_risk_scores"):
+            risk = _t(db, "ml_risk_scores")
+            db.execute(text(f"""CREATE VIEW {view_prefix}risk_distribution AS
+                SELECT CASE WHEN risk_score >= 0.75 THEN 'high' WHEN risk_score >= 0.40 THEN 'medium' ELSE 'low' END AS risk_band,
+                       COUNT(*) AS claim_count FROM {risk} GROUP BY 1"""))
+        else:
+            db.execute(text(f"CREATE VIEW {view_prefix}risk_distribution AS SELECT 'low' AS risk_band, 0 AS claim_count WHERE 1=0"))
+        db.commit()
 
 
 def run_claims_etl(db: Session, csv_path: str) -> EtlResult:
