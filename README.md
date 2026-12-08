@@ -34,9 +34,121 @@
 - **Multi-Agent AI Pipeline & Evidence-Grounded RAG (`app/agents/`, `app/routers/investigation.py`):**
   - Modular multi-agent orchestration (Document, Coverage, Fraud, Settlement, Communication) with SQL-grounded coverage verification, prompt-injection scanning (`app/security.py`), and a hash-chained tamper-evident `AuditLog` (`app/audit.py`).
   - Evidence-grounded AI Investigator Q&A (`/api/investigation/ask`) that cites warehouse records and falls back cleanly to local evidence mode when no external LLM key is configured.
+- **RAG-Based Policy Document Analysis (`app/rag/`, `app/routers/documents.py`):**
+  - Indexes uploaded policy PDFs with PyMuPDF text extraction, configurable chunking, Gemini embeddings, and a persisted FAISS vector store; stores document and chunk metadata in PostgreSQL.
+  - Adds page-level document citations to AI Investigation answers and reports insufficient evidence instead of guessing when retrieved passages do not cover the question.
 - **Interactive BI Dashboard & Review UI (`frontend/`, `app/templates/`):**
   - **React + TypeScript + Recharts** analytics dashboard featuring KPI cards, monthly trend charts, status & risk-band visualizations, claim drill-downs, network pattern tables, and an AI investigation console.
   - **FastAPI + Jinja2** human-in-the-loop review queue for maker-checker claim decisions.
+
+---
+
+## RAG-Based Policy Document Analysis
+
+ClaimNexus AI includes a retrieval-augmented generation (RAG) layer for uploaded policy PDFs. It is independent of the claims agent pipeline: it grounds AI Investigation answers in the contents of uploaded policy documents, alongside warehouse claim records.
+
+### Components
+
+- **Gemini 2.5 Flash** (`GEMINI_MODEL`) for grounded chat responses.
+- **PyMuPDF** for page-by-page PDF text extraction and PDF metadata (text-based PDFs, not OCR).
+- **Chunking** with a configurable character window and overlap (`RAG_CHUNK_SIZE`, `RAG_CHUNK_OVERLAP`), preserving page numbers and character offsets.
+- **Gemini embeddings** (`gemini-embedding-001`, 768 dimensions by default) for document chunks and retrieval queries.
+- **FAISS** inner-product index over L2-normalized vectors (equivalent to cosine similarity), persisted under `artifacts/faiss`.
+- **PostgreSQL** metadata in the `documents` and `document_chunks` tables for file details, status, SHA-256 hash, page numbers, chunk text/offsets, and FAISS row IDs.
+- Content-hash deduplication so re-uploading an already indexed PDF returns the existing document instead of duplicating chunks.
+
+### RAG Architecture / Workflow
+
+Indexing:
+
+```text
+PDF upload (/documents/upload)
+   │
+   ▼
+PyMuPDF text extraction (per page + metadata)
+   │
+   ▼
+Chunking (size + overlap, page/offset tracking)
+   │
+   ▼
+Gemini embeddings (RETRIEVAL_DOCUMENT)
+   │
+   ├──► PostgreSQL: documents + document_chunks
+   └──► FAISS index: artifacts/faiss/index.faiss
+```
+
+Investigation:
+
+```text
+User question (/api/investigation/ask)
+   │
+   ▼
+Query embedding (RETRIEVAL_QUERY) → FAISS top-k search
+   │
+   ▼
+Join FAISS rows to document/chunk metadata (page-level)
+   │
+   ▼
+Merge with warehouse claim evidence (deduplicated, capped)
+   │
+   ▼
+Gemini 2.5 Flash answer with bracketed citations
+```
+
+- Citations include the file name, page number, and chunk index for every retrieved PDF passage.
+- If the retrieved evidence does not answer the question, the model is instructed to state that the evidence is insufficient rather than invent coverage terms.
+- If Gemini is not configured, document evidence is skipped and the investigator falls back to local evidence mode.
+
+### Document Management
+
+The React frontend includes a **Policy Documents** page for:
+
+- Uploading a PDF (maximum size controlled by `RAG_MAX_UPLOAD_MB`, default 25 MB) and indexing it.
+- Viewing index counts (`Documents`, `Chunks`) and the embedding model/index statistics.
+- Listing uploaded documents with status (`processing`, `indexed`, `failed`), page count, chunk count, and any indexing error.
+- Inspecting document metadata and individual chunks with page numbers.
+- Viewing page-level citations for retrieved PDF passages in the **AI Investigation** console.
+
+### Configuration
+
+RAG requires a Gemini API key for both embeddings and chat. Add the following to `.env` using your own values (placeholders shown below):
+
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=<your-gemini-api-key>
+GEMINI_MODEL=gemini-2.5-flash
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+GEMINI_EMBEDDING_DIM=768
+
+RAG_CHUNK_SIZE=1000
+RAG_CHUNK_OVERLAP=150
+RAG_TOP_K=5
+RAG_MIN_SCORE=0.0
+RAG_MAX_EVIDENCE=12
+RAG_UPLOAD_DIR=data/uploads
+RAG_FAISS_DIR=artifacts/faiss
+RAG_MAX_UPLOAD_MB=25
+```
+
+Never commit a real key to the repository. `GEMINI_API_KEY` is required to generate embeddings and to produce LLM answers; without it, PDF indexing fails and AI Investigation uses local evidence mode.
+
+### How to Test RAG
+
+1. Configure `.env` with a valid `GEMINI_API_KEY` and `LLM_PROVIDER=gemini`, then start the backend and frontend as described above.
+2. Load sample claims with the ETL step so the claim number you ask about exists in the warehouse.
+3. Open the **Policy Documents** page (`http://localhost:5173`, Documents tab) and upload a text-based policy PDF.
+4. Confirm the document status becomes `indexed`; check the Documents/Chunks counters and inspect a few chunks to verify page numbers.
+5. Open **AI Investigation**, enter a warehouse claim number, and ask a policy question. The answer should cite retrieved PDF passages as `[n]` and list file/page/chunk citations below.
+
+Example policy questions:
+
+- "What does the policy say about coverage for theft?"
+- "Is accidental vehicle damage covered, and what exclusions apply?"
+- "What is the waiting period, and has it elapsed for this incident?"
+- "Does the policy cover water damage from a burst pipe?"
+- "Which documents are required to support this claim under the policy?"
+
+If the uploaded policy does not contain the answer, the response should say the evidence is insufficient instead of guessing.
 
 ---
 
@@ -74,7 +186,7 @@ FastAPI REST APIs (port 8001)
 |---|---|
 | **Data Engineering** | Python 3.11, Pandas, SQLAlchemy, PostgreSQL 16, SQLite |
 | **Machine Learning & Graph** | Scikit-learn, XGBoost, Isolation Forest, NetworkX, Joblib |
-| **Backend & AI Agents** | FastAPI, Uvicorn, Pydantic, OpenAI / Azure OpenAI (optional), Azure Document Intelligence (optional), Jinja2 |
+| **Backend & AI Agents** | FastAPI, Uvicorn, Pydantic, OpenAI / Azure OpenAI (optional), Google Gemini (google-genai, optional), Azure Document Intelligence (optional), PyMuPDF, FAISS, Jinja2 |
 | **Frontend & BI Visualization** | React 19, TypeScript, Vite, Recharts |
 | **Testing & Infra** | Pytest, Docker Compose |
 
@@ -105,7 +217,7 @@ For PostgreSQL (via Docker Compose):
 DATABASE_URL=postgresql+psycopg://claims_app:claims_app_pw@localhost:5434/insurance_claims
 ```
 
-*(Optional)* Add `OPENAI_API_KEY` or `AZURE_OPENAI_*` variables in `.env` to enable live LLM responses. Without them, the app runs in local evidence mode.
+*(Optional)* Add `OPENAI_API_KEY`, `AZURE_OPENAI_*`, or `GEMINI_API_KEY` variables in `.env` to enable live LLM responses. RAG document indexing additionally requires `GEMINI_API_KEY` (see the RAG section above). Without an LLM key, the app runs in local evidence mode.
 
 ### 3. Load Data (ETL) & Train Fraud-Risk Model
 
@@ -165,7 +277,12 @@ $env:DATABASE_URL="postgresql+psycopg://claims_app:claims_app_pw@localhost:5434/
 | `GET` | `/api/analytics/status` | Claim counts by status |
 | `GET` | `/api/analytics/amounts` | Claim amount distribution |
 | `GET` | `/api/network/summary` | NetworkX graph summary & repeated-entity patterns |
-| `POST` | `/api/investigation/ask` | Evidence-grounded AI Investigator Q&A |
+| `POST` | `/api/investigation/ask` | Evidence-grounded AI Investigator Q&A over warehouse records and indexed policy PDFs |
+| `GET` | `/documents/status` | RAG index status: document/chunk counts, embedding model, FAISS stats |
+| `GET` | `/documents` | List indexed policy documents |
+| `GET` | `/documents/{document_id}` | Document metadata and indexing status |
+| `GET` | `/documents/{document_id}/chunks` | Paginated chunk inspection with page numbers |
+| `POST` | `/documents/upload` | Upload and index a policy PDF |
 | `GET` | `/audit/verify_chain` | Verify hash-chain integrity of audit logs |
 
 ---
