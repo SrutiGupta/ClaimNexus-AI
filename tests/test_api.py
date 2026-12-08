@@ -3,6 +3,9 @@ from fastapi.testclient import TestClient
 
 # use isolated sqlite db
 os.environ['DATABASE_URL'] = 'sqlite:///./test_e2e.db'
+# Keep tests offline: force the investigation endpoint onto its local-evidence path.
+os.environ['LLM_PROVIDER'] = 'gemini'
+os.environ['GEMINI_API_KEY'] = ''
 from app.config import get_settings
 get_settings.cache_clear()
 
