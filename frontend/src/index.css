@@ -41,4 +41,24 @@ select,textarea{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:1
 .evidence{padding:12px;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px}.evidence-head{display:flex;gap:8px;align-items:center;margin-bottom:6px}
 .network-svg{width:100%;height:320px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px}
 .bar-bg{width:120px;height:8px;background:#e2e8f0;border-radius:999px;display:inline-block;vertical-align:middle;margin-right:8px}.bar-fill{height:8px;background:#0f766e;border-radius:999px}
+.upload-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.upload-row input[type=file]{flex:1 1 220px;padding:8px;border:1px dashed #cbd5e1;border-radius:10px;background:white}
+.upload-row input:not([type=file]){flex:0 1 170px;padding:9px;border:1px solid #cbd5e1;border-radius:10px;background:white}
+.doc-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.doc-stats>div{padding:10px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
+.doc-stats span{display:block;color:#64748b;font-size:12px}
+.doc-stats strong{font-size:15px}
+.list-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 0 8px}
+.list-head h4{margin:0}
+.pill.indexed{background:#dcfce7;color:#166534}
+.pill.failed{background:#fee2e2;color:#991b1b}
+.pill.processing{background:#fef3c7;color:#92400e}
+.error-text{color:#991b1b}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.chunk-list{max-height:560px;overflow:auto;padding-right:4px}
+.chunk{padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:8px;background:#f8fafc}
+.chunk-head{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.chunk p{margin:0;white-space:pre-wrap;font-size:13px;line-height:1.5;color:#334155}
+.citations{margin-top:10px;border-top:1px solid #e2e8f0;padding-top:8px;font-size:13px}
+.citations ol{margin:6px 0 0;padding-left:20px}
 @media (max-width: 1100px){.cards{grid-template-columns:repeat(2,1fr)}.grid2{grid-template-columns:1fr}.app{flex-direction:column}.sidebar{width:auto}}

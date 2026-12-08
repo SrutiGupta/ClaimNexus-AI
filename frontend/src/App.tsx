@@ -1,8 +1,8 @@
-﻿import { useEffect, useMemo, useState } from 'react'
+﻿import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api, type Claim } from './api'
+import { api, type Claim, type DocumentChunk, type IndexedDocument } from './api'
 
-type Page = 'overview'|'claims'|'claim'|'risk'|'network'|'investigation'|'analytics'
+type Page = 'overview'|'claims'|'claim'|'risk'|'network'|'investigation'|'documents'|'analytics'
 const COLORS = ['#0f766e','#d97706','#dc2626','#2563eb','#7c3aed']
 
 export default function App() {
@@ -21,6 +21,14 @@ export default function App() {
   const [question, setQuestion] = useState('Why was this claim flagged as high risk?')
   const [answer, setAnswer] = useState<any>(null)
   const [busy, setBusy] = useState('')
+  const [documents, setDocuments] = useState<IndexedDocument[]>([])
+  const [docStatus, setDocStatus] = useState<any>(null)
+  const [selectedDoc, setSelectedDoc] = useState<IndexedDocument | null>(null)
+  const [docChunks, setDocChunks] = useState<DocumentChunk[]>([])
+  const [uploadFile, setUploadFile] = useState<File | null>(null)
+  const [uploadedBy, setUploadedBy] = useState('dashboard')
+  const [uploadMsg, setUploadMsg] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function refreshAll(selectId?: string) {
     setErr('')
@@ -44,6 +52,7 @@ export default function App() {
   }
 
   useEffect(() => { refreshAll() }, [])
+  useEffect(() => { if (page === 'documents' && documents.length === 0) loadDocuments() }, [page])
 
   async function runEtl() {
     setBusy('Running ETL...'); setErr('')
@@ -72,6 +81,45 @@ export default function App() {
     try { const d = await api.claim(id); setDetail(d) } catch(e:any){ setErr(e.message) }
   }
 
+  async function openDocument(id: string) {
+    try {
+      const [doc, chunks] = await Promise.all([api.document(id), api.documentChunks(id)])
+      setSelectedDoc(doc)
+      setDocChunks(chunks.items || [])
+    } catch (e:any) { setErr(e.message || String(e)) }
+  }
+
+  async function loadDocuments(selectId?: string) {
+    setBusy('Loading documents...'); setErr('')
+    try {
+      const [list, status] = await Promise.all([api.documents(), api.documentStatus()])
+      const items = list.items || []
+      setDocuments(items); setDocStatus(status)
+      const id = selectId || selectedDoc?.id || items[0]?.id
+      if (id) { await openDocument(id) } else { setSelectedDoc(null); setDocChunks([]) }
+    } catch (e:any) { setErr(e.message || String(e)) }
+    finally { setBusy('') }
+  }
+
+  async function refreshDocuments() {
+    await loadDocuments(selectedDoc?.id)
+  }
+
+  async function uploadPdf() {
+    if (!uploadFile) return
+    setBusy('Uploading and indexing PDF...'); setErr(''); setUploadMsg('')
+    try {
+      const result = await api.uploadDocument(uploadFile, uploadedBy)
+      setUploadMsg(result.duplicate
+        ? `${result.document.file_name} is already indexed; loaded the existing record.`
+        : `Indexed ${result.document.file_name} (${result.chunks_created} chunks).`)
+      setUploadFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      await loadDocuments(result.document.id)
+    } catch (e:any) { setErr(e.message || String(e)) }
+    finally { setBusy('') }
+  }
+
   const riskPie = useMemo(() => {
     const dist = overview?.risk_distribution || {}
     return ['low','medium','high'].map(k => ({name:k, value: Number(dist[k]||0)}))
@@ -87,7 +135,7 @@ export default function App() {
         <nav>
           {([
             ['overview','Overview'],['claims','Claims'],['claim','Claim Details'],['risk','Risk Analysis'],
-            ['network','Claim Network'],['investigation','AI Investigation'],['analytics','Analytics']
+            ['network','Claim Network'],['documents','Documents'],['investigation','AI Investigation'],['analytics','Analytics']
           ] as [Page,string][]).map(([k,label]) => (
             <button key={k} className={page===k?'nav active':'nav'} onClick={()=>setPage(k)}>{label}</button>
           ))}
@@ -100,7 +148,7 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <div>
-            <h2>{({overview:'Overview',claims:'Claims',claim:'Claim Details',risk:'Risk Analysis',network:'Claim Network',investigation:'AI Investigation',analytics:'Analytics'} as any)[page]}</h2>
+            <h2>{({overview:'Overview',claims:'Claims',claim:'Claim Details',risk:'Risk Analysis',network:'Claim Network',documents:'Policy Documents',investigation:'AI Investigation',analytics:'Analytics'} as any)[page]}</h2>
             <p className="muted">{msg}</p>
           </div>
           <div className="actions">
@@ -258,9 +306,99 @@ export default function App() {
           </div>
         )}
 
+        {page==='documents' && (
+          <div className="grid2">
+            <Panel title="Policy Documents" subtitle="Upload insurance PDFs and monitor indexing status">
+              <div className="upload-row">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".pdf,application/pdf"
+                  onChange={e=>{ setUploadFile(e.target.files?.[0] || null); setUploadMsg('') }}
+                />
+                <input
+                  value={uploadedBy}
+                  onChange={e=>setUploadedBy(e.target.value)}
+                  placeholder="Uploaded by"
+                  aria-label="Uploaded by"
+                />
+                <button className="primary" onClick={uploadPdf} disabled={!uploadFile||!!busy}>Upload & Index</button>
+              </div>
+              {uploadFile && <p className="muted small">Selected: {uploadFile.name} ({formatBytes(uploadFile.size)})</p>}
+              {uploadMsg && <div className="banner info">{uploadMsg}</div>}
+
+              {docStatus && (
+                <div className="doc-stats">
+                  <div><span>Documents</span><strong>{docStatus.documents ?? 0}</strong></div>
+                  <div><span>Chunks</span><strong>{docStatus.chunks ?? 0}</strong></div>
+                  <div><span>Embedding</span><strong>{docStatus.embedding_model || '-'}</strong></div>
+                  <div><span>FAISS vectors</span><strong>{docStatus.vector_index?.count ?? 0}</strong></div>
+                </div>
+              )}
+
+              <div className="list-head">
+                <h4>Uploaded documents</h4>
+                <button onClick={refreshDocuments} disabled={!!busy}>Refresh</button>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>File</th><th>Status</th><th>Pages</th><th>Chunks</th><th>Size</th></tr></thead>
+                  <tbody>
+                    {documents.map(d => (
+                      <tr key={d.id} className={selectedDoc?.id===d.id?'selected':''} onClick={()=>openDocument(d.id)}>
+                        <td>
+                          <strong>{d.file_name}</strong>
+                          <div className="muted small">{d.uploaded_by || 'api'}{d.created_at ? ` · ${new Date(d.created_at).toLocaleString()}` : ''}</div>
+                          {d.error && <div className="error-text small">{d.error}</div>}
+                        </td>
+                        <td><span className={`pill ${d.status}`}>{d.status}</span></td>
+                        <td>{d.num_pages}</td>
+                        <td>{d.chunk_count}</td>
+                        <td>{formatBytes(d.file_size)}</td>
+                      </tr>
+                    ))}
+                    {documents.length===0 && <tr><td colSpan={5} className="muted">No documents yet. Upload a PDF to get started.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+
+            <Panel title="Document Details" subtitle={selectedDoc ? selectedDoc.file_name : 'Select a document'}>
+              {!selectedDoc && <p className="muted">Select a document to inspect its extracted text chunks.</p>}
+              {selectedDoc && (
+                <>
+                  <div className="detail">
+                    <div className="kv"><span>Status</span><strong><span className={`pill ${selectedDoc.status}`}>{selectedDoc.status}</span></strong></div>
+                    <div className="kv"><span>Pages</span><strong>{selectedDoc.num_pages}</strong></div>
+                    <div className="kv"><span>Chunks</span><strong>{selectedDoc.chunk_count}</strong></div>
+                    <div className="kv"><span>Embedding</span><strong>{selectedDoc.embedding_model || '-'}</strong></div>
+                    <div className="kv"><span>Title</span><strong>{selectedDoc.title || '-'}</strong></div>
+                    <div className="kv"><span>SHA-256</span><strong className="mono">{selectedDoc.sha256 ? `${selectedDoc.sha256.slice(0,16)}…` : '-'}</strong></div>
+                  </div>
+                  {selectedDoc.error && <div className="banner error">{selectedDoc.error}</div>}
+                  <div className="list-head"><h4>Extracted chunks ({docChunks.length})</h4></div>
+                  <div className="chunk-list">
+                    {docChunks.map(c => (
+                      <div className="chunk" key={c.id}>
+                        <div className="chunk-head">
+                          <span className="pill">page {c.page_number}</span>
+                          <span className="muted small">chunk {c.chunk_index}</span>
+                          <span className="muted small">chars {c.char_start}-{c.char_end}</span>
+                        </div>
+                        <p>{c.text}</p>
+                      </div>
+                    ))}
+                    {docChunks.length===0 && <p className="muted">No chunks available for this document.</p>}
+                  </div>
+                </>
+              )}
+            </Panel>
+          </div>
+        )}
+
         {page==='investigation' && (
           <div className="grid2">
-            <Panel title="AI Investigation Assistant" subtitle="Evidence-grounded answers with source references (Azure OpenAI used when configured; local evidence mode otherwise)">
+            <Panel title="AI Investigation Assistant" subtitle="Evidence-grounded answers with source references (Gemini/OpenAI used when configured; local evidence mode otherwise)">
               <label className="muted small">Claim</label>
               <select value={selected} onChange={e=>{setSelected(e.target.value); refreshAll(e.target.value)}}>
                 <option value="">Select claim</option>
@@ -272,11 +410,25 @@ export default function App() {
                 <button className="primary" onClick={ask} disabled={!selected||!!busy}>Ask Investigator</button>
                 <button onClick={()=>setQuestion('List related claims and explain the network connections.')}>Related claims</button>
                 <button onClick={()=>setQuestion('What evidence supports or does not support this claim?')}>Evidence check</button>
+                <button onClick={()=>setQuestion('What does the policy say about coverage for this claim?')}>Policy coverage</button>
               </div>
               {answer && (
                 <div className="answer">
-                  <div className="muted small">Mode: {answer.mode}</div>
+                  <div className="muted small">Mode: {answer.mode}{answer.citations?.length ? ` · ${answer.citations.length} sources` : ''}</div>
                   <p>{answer.answer}</p>
+                  {(answer.citations?.length || 0) > 0 && (
+                    <div className="citations">
+                      <div className="muted small">Citations used</div>
+                      <ol>
+                        {answer.citations.map((c:any) => (
+                          <li key={c.index}>
+                            <strong>{c.citation || c.source_id}</strong>
+                            {c.score != null && <span className="muted small"> · score {Number(c.score).toFixed(3)}</span>}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  )}
                 </div>
               )}
             </Panel>
@@ -284,7 +436,14 @@ export default function App() {
               {(answer?.evidence||detail && []).length===0 && <p className="muted">Ask a question to see evidence.</p>}
               {(answer?.evidence||[]).map((e:any,i:number)=>(
                 <div key={i} className="evidence">
-                  <div className="evidence-head"><span className="pill">{e.source_type}</span><strong>{e.source_id}</strong></div>
+                  <div className="evidence-head">
+                    <span className="pill">{e.source_type}</span>
+                    <strong>{e.source_id}</strong>
+                    {e.page_number != null && <span className="muted small">p.{e.page_number}</span>}
+                    {e.chunk_index != null && <span className="muted small">chunk {e.chunk_index}</span>}
+                    {e.score != null && <span className="muted small">score {Number(e.score).toFixed(3)}</span>}
+                  </div>
+                  {e.document_title && <div className="muted small">{e.document_title}</div>}
                   <p>{e.snippet}</p>
                 </div>
               ))}
@@ -320,6 +479,13 @@ export default function App() {
       </main>
     </div>
   )
+}
+
+function formatBytes(bytes?: number) {
+  if (!bytes) return '-'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function Card({title,value,sub}:{title:string;value:any;sub:string}) {
