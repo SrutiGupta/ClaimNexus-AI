@@ -26,6 +26,8 @@ frontend/dist/
 
 # Generated data
 data/extracted/
+data/uploads/
+artifacts/faiss/
 
 # IDE and OS
 .vscode/
