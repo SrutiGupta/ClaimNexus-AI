@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.routers import analytics_api, audit, claims, dashboard, decisions, ingestion, investigation
+from app.routers import analytics_api, audit, claims, dashboard, decisions, documents, ingestion, investigation
 
 app = FastAPI(
     title="ClaimNexus AI — Insurance Claims Intelligence",
@@ -24,6 +24,7 @@ app.include_router(decisions.router)
 app.include_router(audit.router)
 app.include_router(dashboard.router)
 app.include_router(ingestion.router)
+app.include_router(documents.router)
 app.include_router(analytics_api.router)
 app.include_router(investigation.router)
 
